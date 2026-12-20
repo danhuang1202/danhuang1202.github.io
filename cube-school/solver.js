@@ -89,9 +89,41 @@ function solveCube(c,n){
  for(let d=0;d<=11;d++)if(search(d,''))return path
  throw Error('Invalid corner state')
 }
+// Search distinct in-plane rotations only. Prefer changing fewer photos.
+// A candidate must pass the same cubie, orientation and parity checks as a solve.
+function recoverOrientation(data,n){
+ const options=[...faces].map((_,i)=>{
+   let a=data.slice(i*n*n,(i+1)*n*n),choices=[]
+   for(let turns=0;turns<4;turns++){
+     if(choices.some(o=>o.a.join('')===a.join('')))break
+     choices.push({a,turns})
+     a=a.map((_,k)=>a[(n-1-k%n)*n+Math.floor(k/n)])
+   }
+   return choices
+ })
+ const path=[],trial=[]
+ let turns,ambiguous=false
+ function visit(i,left){
+   if(left<0||left>6-i||ambiguous)return
+   if(i===6){
+     if(parse(trial,n)){
+       if(turns)ambiguous=true
+       else turns=path.slice()
+     }
+     return
+   }
+   for(const o of options[i]){
+     path[i]=o.turns
+     for(let k=0;k<n*n;k++)trial[i*n*n+k]=o.a[k]
+     visit(i+1,left-Number(o.turns!==0))
+   }
+ }
+ for(let changes=1;changes<=6&&!turns;changes++)visit(0,changes)
+ return turns?{turns,ambiguous}:{error:true}
+}
 self.onmessage=({data:{data,n}})=>{
  const parsed=parse(data,n)
- if(!parsed)return postMessage({error:true})
+ if(!parsed)return postMessage(recoverOrientation(data,n))
  const {cube,map}=parsed,start=cube.asString(),moves=solveCube(cube,n)
  const end=Cube.fromString(start).move(moves.join(' ')).asString()
  if([...end].some((x,i)=>x!==solved[i]&&(n===3||corners.includes(i%9))))throw Error('Verification failed')

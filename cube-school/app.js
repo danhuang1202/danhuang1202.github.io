@@ -1,5 +1,5 @@
 const $=s=>document.querySelector(s), main=$('main'), dialog=$('dialog'), ic=n=>icons[n]
-let size=2,voice=false,worker,animationId
+let size=2,voice=false,voiceChosen=false,worker,animationId
 $('.brand').innerHTML=logo+'方塊小學堂'
 $('.help').innerHTML=ic('circle-question-mark')+'怎麼玩'
 function soundIcon(){
@@ -18,7 +18,7 @@ function say(t){
 }
 function toggleVoice(){
  if(!window.speechSynthesis)return popup('語音暫時不可用','<p>請換用支援中文語音的瀏覽器。</p>')
- voice=!voice;soundIcon();speechSynthesis.cancel()
+ voiceChosen=true;voice=!voice;soundIcon();speechSynthesis.cancel()
  say($('.spoken')?.innerText||'一起來玩魔術方塊吧！')
 }
 function popup(title,content,action='知道了',fn=()=>{}){
@@ -28,7 +28,7 @@ function popup(title,content,action='知道了',fn=()=>{}){
 }
 function help(){
  popup('怎麼玩？',`<p>① <b>第一次玩</b>　選「跟著練習」，拿一顆六面都拼好的方塊，跟著動畫把它轉亂，再學著轉回來。</p>
- <p>② <b>已經轉亂了</b>　選「拍照開始」，請大人幫忙拍六個面。用一般的白、黃、紅、橘、藍、綠方塊。照片只在這台裝置處理。</p>
+ <p>② <b>已經轉亂了</b>　選「拍照開始」，打開小喇叭，照著動畫轉整顆。忘記方向時，按「我忘記方向了」，對照第一面再出發。用一般的白、黃、紅、橘、藍、綠方塊。照片只在這台裝置處理。</p>
  <p>③ <b>跟著箭頭轉</b>　拿穩方塊，每次只轉一層。看不清楚就按「再看一次」，也可以打開上方的小喇叭。</p>
  <p class="muted">語音需裝置支援中文朗讀。兄姊可以先挑戰 3×3，剛開始玩可以從 2×2 試試看。</p>`)
 }
@@ -38,7 +38,7 @@ function stop(){
  worker?.terminate();worker=null
 }
 function home(){
- stop();window.scrollTo(0,0)
+ photos=[];stickers=[];stop();window.scrollTo(0,0)
  $('#doodles').hidden=false
  main.className=''
  main.innerHTML=`<div class="intro"><h1>選一顆<span>魔術方塊${svg('0 0 224 15','<path stroke="#ffbf36" stroke-width="6" d="M4 11Q104 -2 219 10"/>')}</span>吧！</h1><p>拍下你的方塊，跟著動畫一步一步轉</p></div>
