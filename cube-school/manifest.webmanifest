@@ -1,0 +1,17 @@
+{
+  "name": "方塊小學堂",
+  "short_name": "方塊小學堂",
+  "description": "用照片和動畫學會轉 2×2、3×3 魔術方塊",
+  "lang": "zh-Hant-TW",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#fffaf0",
+  "background_color": "#fffaf0",
+  "icons": [
+    {"src":"icon-192.png","type":"image/png","sizes":"192x192"},
+    {"src":"icon-512.png","type":"image/png","sizes":"512x512"},
+    {"src":"icon-maskable.png","type":"image/png","sizes":"512x512","purpose":"maskable"}
+  ]
+}

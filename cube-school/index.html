@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#fffaf0">
+<title>方塊小學堂｜一起學魔術方塊</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-title" content="方塊小學堂">
+<link rel="stylesheet" href="style.css">
+<body>
+<header><button class="brand" onclick="home()" aria-label="方塊小學堂首頁"></button>
+<nav><button id="sound" onclick="toggleVoice()"></button><button onclick="help()" class="help"></button></nav></header>
+<div id="doodles" aria-hidden="true"></div>
+<main></main>
+<dialog></dialog>
+<script src="icons.js"></script>
+<script src="cube.js"></script>
+<script src="art.js"></script>
+<script src="app.js"></script>
+<script src="photo.js"></script>
+<script src="lesson.js"></script>
+<script>home()</script>
+<script>if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("./sw.js").catch(console.warn)</script>
+</body></html>

@@ -1,0 +1,141 @@
+const order='FRBLUD',letters='URFDLB',names='前右後左上下',colorNames='白紅綠黃橘藍'
+const tips=[
+ '選一面朝向自己，記住哪一面在上方。',
+ '上面不動，讓原本右邊那面朝向自己。',
+ '上面不動，再把右邊那面轉到前面。',
+ '上面不動，再把右邊那面轉到前面。',
+ '先回到第一面朝自己，再將頂面翻向自己。第一面在下方。',
+ '先回到第一面朝自己，再將底面翻向自己。第一面在上方。'
+]
+let stickers,page,brush
+function scan(n){
+ stickers=Array.from({length:6},()=>Array(n*n).fill(''))
+ size=n;edit(0)
+}
+function tiles(arr,active=false){
+ return `<div class="tiles" style="--n:${size}">${arr.map((c,i)=>{
+ let style='background:'+(palette[c]||'#eeedf5')
+ return active?`<button aria-label="第 ${i+1} 格 ${c?colorNames[letters.indexOf(c)]:'未填'}" style="${style}" onclick="fillTile(${i})">${c?'':'+'}</button>`:`<i style="${style}"></i>`
+ }).join('')}</div>`
+}
+function strip(){
+ return `<div class="strip">${stickers.map((a,i)=>`<button onclick="edit(${i})" class="${page===i?'current':''}">${tiles(a)}${names[i]}面</button>`).join('')}</div>`
+}
+function edit(i){
+ page=i;brush=''
+ screen(size,'拍下六個面',`<div class="panel stack"><div id="strip">${strip()}</div>
+ <div><h2>第 ${i+1} 面・${names[i]}面</h2><p class="spoken">${tips[i]}轉整顆，不要轉單層。</p></div>
+ <div class="scan">
+ <div class="stack">
+ <button class="primary" onclick="$('#take').click()">${ic('camera')}拍照</button>
+ <button class="secondary" onclick="$('#pick').click()">${ic('images')}上傳照片</button>
+ <input type="file" hidden accept="image/*" capture="environment" id="take">
+ <input type="file" hidden accept="image/*" id="pick">
+ <p class="muted">正對單面拍照，避開反光。<br>也可以直接填色。</p>
+ </div><div id="face"></div>
+ </div>
+ <div><p class="muted" id="paintHelp">先選顏色，再點格子填色或修正</p>
+ <div class="colors">${[...letters].map((c,j)=>`<button style="background:${palette[c]}" aria-pressed="false" onclick="choose(this,'${c}')">${colorNames[j]}</button>`).join('')}</div></div>
+ <div class="row"><button class="secondary" onclick="rotateGrid()">${ic('rotate-cw')}轉圖片</button><button id="confirm" class="primary" onclick="confirmFace()"></button></div>
+ </div>`,i?'edit('+(i-1)+')':'home()')
+ $('#take').onchange=$('#pick').onchange=e=>align(e.target)
+ refresh();say(names[i]+'面。'+tips[i]+'轉整顆，不要轉單層。')
+}
+function refresh(){
+ $('#face').innerHTML=tiles(stickers[page],true)
+ $('#strip').innerHTML=strip()
+ $('#confirm').disabled=stickers[page].includes('')
+ $('#confirm').innerHTML=(stickers.every(a=>!a.includes(''))?'檢查六面':'確認，下一面')+ic('arrow-right')
+}
+function choose(b,c){
+ brush=c
+ document.querySelectorAll('.colors button').forEach(el=>el.setAttribute('aria-pressed',el===b))
+ $('#paintHelp').innerText='已選'+b.innerText+'色，點格子就能填色'
+}
+function fillTile(i){
+ if(!brush){
+ const c=stickers[page][i]
+ let index=(letters.indexOf(c)+1)%6
+ stickers[page][i]=letters[index]
+ $('#paintHelp').innerText='再點一下換顏色，也可以選下方的顏色'
+ }else stickers[page][i]=brush
+ refresh()
+}
+function rotateGrid(){
+ const n=size
+ stickers[page]=stickers[page].map((_,i)=>stickers[page][(n-1-i%n)*n+Math.floor(i/n)])
+ refresh()
+}
+function confirmFace(){
+ let next=stickers.findIndex((a,i)=>i>page&&a.includes(''))
+ if(next<0)next=stickers.findIndex(a=>a.includes(''))
+ if(next>=0)return edit(next)
+ review()
+}
+function classify(r,g,b){
+ const max=Math.max(r,g,b),delta=max-Math.min(r,g,b)
+ if(delta<max*.23||delta<13)return 'U'
+ let h=(max===r?(g-b)/delta:max===g?2+(b-r)/delta:4+(r-g)/delta)*60
+ if(h<0)h+=360
+ return h<14||h>=320?'R':h<41?'L':h<78?'D':h<178?'F':'B'
+}
+async function align(input){
+ const file=input.files[0];input.value=''
+ if(!file)return
+ let img
+ try{img=await createImageBitmap(file,{imageOrientation:'from-image'})}
+ catch{return popup('讀不到這張照片','<p>試試看 JPG 或 PNG，也可以直接點格子填色。</p>')}
+ if(!input.isConnected){img.close();return}
+ let x=0,y=0,drag,picked
+ popup('對準每一格',`<p>拖動和縮放照片，讓每個取色圈落在一格的中央。確認圓圈的顏色和照片一樣。</p><canvas id="crop" width="600" height="600"></canvas><div class="row">縮放<input aria-label="縮放照片" type="range" id="zoom" min="0.35" max="5" value="0.86" step=".01"></div>`,'使用這些顏色',()=>{stickers[page]=picked;refresh()})
+ dialog.addEventListener('close',()=>img.close(),{once:true})
+ const cv=$('#crop'),ctx=cv.getContext('2d',{willReadFrequently:true})
+ function draw(){
+ const s=600*$('#zoom').value/Math.min(img.width,img.height)
+ ctx.fillStyle='#35334b';ctx.fillRect(0,0,600,600)
+ ctx.drawImage(img,300-img.width*s/2+x,300-img.height*s/2+y,img.width*s,img.height*s)
+ picked=[]
+ for(let j=0;j<size;j++)for(let i=0;i<size;i++){
+ const a=60+480*(i+.5)/size,b=60+480*(j+.5)/size
+ let data=ctx.getImageData(a-14,b-14,28,28).data
+ let rgb=[0,1,2].map(k=>{
+ let ch=[];for(;k<data.length;k+=4)ch.push(data[k])
+ return ch.sort((a,b)=>a-b)[392]
+ })
+ const c=classify(...rgb)
+ picked.push(c)
+ ctx.strokeStyle='white';ctx.lineWidth=3;ctx.strokeRect(60+i*480/size,60+j*480/size,480/size,480/size)
+ ctx.beginPath();ctx.arc(a,b,25,0,2*Math.PI);ctx.lineWidth=13;ctx.strokeStyle=ink;ctx.stroke()
+ ctx.lineWidth=8;ctx.strokeStyle=palette[c];ctx.stroke()
+ }
+ }
+ $('#zoom').oninput=draw
+ cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,x,y]}
+ cv.onpointermove=e=>{if(!cv.hasPointerCapture(e.pointerId))return
+ x=drag[2]+(e.clientX-drag[0])*600/cv.clientWidth;y=drag[3]+(e.clientY-drag[1])*600/cv.clientHeight;draw()}
+ draw()
+}
+function review(error=''){
+ page=-1
+ const data=[...letters].flatMap(c=>stickers[order.indexOf(c)])
+ const counts=[...letters].map(c=>data.filter(x=>x===c).length)
+ if(counts.some(v=>v!==size*size))error='每種顏色都要有 '+size*size+' 格，請點選要修改的面。'
+ else if(size===3&&new Set(stickers.map(a=>a[4])).size<6)error='六個中心格的顏色要不同，請點選要修改的面。'
+ screen(size,'檢查六面',`<div class="panel stack review"><h2>和手上的方塊一樣嗎？</h2><p>點一面就可以修改顏色或旋轉圖片。</p>${strip()}
+ <div class="row counts">${counts.map((v,i)=>`<span class="${v!==size*size?'bad':''}">${colorNames[i]} ${v}</span>`).join('')}</div>
+ <p class="bad" role="alert">${error}</p>
+ <div class="row"><button class="secondary" onclick="edit(0)">重新檢查</button>
+ <button class="primary" ${error?'disabled':''} onclick="solvePhotos()">開始解題 ${ic('arrow-right')}</button></div></div>`,'edit(5)')
+ if(error)say(error)
+}
+function solvePhotos(){
+ const data=[...letters].flatMap(c=>stickers[order.indexOf(c)])
+ screen(size,'正在解題',`<div class="panel stack">${mascot(size)}<h2>正在找轉法，等我一下！</h2><p>把第一面朝向自己，拿回一開始的方向。</p></div>`,'review()')
+ try{worker=new Worker('solver.js')}catch{return review('無法啟動解題，請從網站網址開啟。')}
+ worker.onerror=()=>review('計算中斷，請重新檢查後再試。')
+ worker.onmessage=({data:r})=>{
+ if(r.error)return review('這六面拼不起來。請檢查紅色和橘色，還有上、下面的拍攝方向。')
+ lesson(r.start,r.map,r.moves,null)
+ }
+ worker.postMessage({n:size,data})
+}
