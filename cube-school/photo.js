@@ -77,7 +77,8 @@ function classify(r,g,b){
  if(delta<max*.23||delta<13)return 'U'
  let h=(max===r?(g-b)/delta:max===g?2+(b-r)/delta:4+(r-g)/delta)*60
  if(h<0)h+=360
- return h<14||h>=320?'R':h<41?'L':h<78?'D':h<178?'F':'B'
+ // Red-orange stickers can measure 9–13 degrees under phone cameras.
+ return h<7.5||h>=320?'R':h<41?'L':h<78?'D':h<178?'F':'B'
 }
 async function align(input){
  const file=input.files[0];input.value=''
