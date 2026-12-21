@@ -1,7 +1,7 @@
 const prefix='cube-school-'+self.registration.scope+'-'
-const version=prefix+'3'
+const version=prefix+'4'
 const assets=['./','index.html','style.css','art.js','app.js','photo.js','icons.js',
-  'guide.js','lesson.js','cube.js','solve.js','solver.js','manifest.webmanifest',
+  'live.js','guide.js','lesson.js','cube.js','solve.js','solver.js','manifest.webmanifest',
   'icon-180.png','icon-192.png','icon-512.png','icon-maskable.png']
 const urls=new Set(assets.map(path=>new URL(path,self.registration.scope).href))
 self.addEventListener('install',e=>{

@@ -24,6 +24,7 @@ function edit(i){
  ${i?'<div class="reference">'+refFace(anchor)+'<small>'+(i<4?'上一面':'第一面')+'</small></div>':''}
  <div><h2>第 ${i+1} 面・${names[i]}面</h2><p class="spoken">${tips[i]}${i?'拍正面。':''}</p>
  ${i?`<button class="rescue" onclick="rescue(${i})">${ic('circle-question-mark')}我忘記方向了</button>`:'<button class="rescue" onclick="hearTip()">'+ic('volume-2')+'聽語音提示</button>'}</div></div>
+ <button class="autoStart" onclick="openLive()">${ic("scan-face")}自動拍六面 ${ic("chevron-right")}</button>
  <div class="scan">
  <div class="stack">
  <button class="primary" onclick="$('#take').click()">${ic('camera')}拍照</button>
