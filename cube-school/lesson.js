@@ -129,29 +129,50 @@ const frames=[
 function drawCube(state,m,t){
  const ctx=$('#cube').getContext('2d'),f=m[0],idx=letters.indexOf(f),normal=frames[idx][0]
  const axis=normal.findIndex(v=>v!==0),sign=normal[axis],direction=m.length===1?sign:-sign
- const view=p=>rotate(rotate(p,1,f==='L'?.51:-.51),0,f==='D'?.43:-.45)
- const project=p=>[400+p[0]*184,345+p[1]*184]
+ // In an isometric view all three axes have equal projected lengths.
+ // Mirror the view for left and bottom turns without changing the tilt.
+ const yaw=(f==='L'?1:-1)*Math.PI/4
+ const pitch=(f==='D'?1:-1)*Math.asin(1/Math.sqrt(3))
+ const view=p=>rotate(rotate(p,1,yaw),0,pitch)
+ const project=p=>[400+p[0]*188,345+p[1]*188]
  const transform=(p,moving)=>view(moving?rotate(p,axis,direction*t*Math.PI/2):p)
  const shapes=[],r=1/size
  ctx.clearRect(0,0,800,690)
  for(let x=0;x<size;x++)for(let y=0;y<size;y++)for(let z=0;z<size;z++){
  const center=[x,y,z].map(i=>(2*i+1)*r-1),moving=center[axis]*sign>1-2*r
  frames.forEach(([n,u,v],j)=>{
- if(transform(n,moving)[2]<.001)return
+ const facing=transform(n,moving)
+ if(facing[2]<.001)return
  let dot=q=>q.reduce((s,a,k)=>s+a*center[k],0)
  let outer=dot(n)>.99-r
  let col=Math.round((dot(u)+1-r)/2/r),row=Math.round((dot(v)+1-r)/2/r)
- let color=outer?palette[visibleFace(state,letters[j])[row*size+col]]:ink
+ let color=outer?palette[visibleFace(state,letters[j])[row*size+col]]:null
  let points=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>transform(center.map((c,k)=>c+r*(n[k]+a*u[k]+b*v[k])),moving))
- shapes.push({points,color,moving,depth:transform(center,moving)[2]})
+ // A soft light over the front face helps distinguish the side and bottom.
+ const shade=.13*Math.max(0,facing[0]*-Math.sign(yaw)+.75*facing[1])
+ shapes.push({points:points.map(project),color,moving,shade,depth:transform(center,moving)[2]})
  })
  }
- shapes.sort((a,b)=>a.depth-b.depth)
- for(let {points,color,moving} of shapes){
- ctx.beginPath();points.forEach(p=>ctx.lineTo(...project(p)));ctx.closePath()
- ctx.lineJoin='round';ctx.fillStyle=color;ctx.fill()
- if(!moving&&t<1){ctx.fillStyle='rgba(34,35,62,.25)';ctx.fill()}
- ctx.lineWidth=10;ctx.strokeStyle=ink;ctx.stroke()
+ // The slice plane separates the two groups even during a turn.
+ const frontSlice=view(normal)[2]>0
+ shapes.sort((a,b)=>a.moving===b.moving?a.depth-b.depth:a.moving===frontSlice?1:-1)
+ for(const {points,color,moving,shade} of shapes){
+   const [a,b,,d]=points
+   ctx.beginPath();points.forEach(p=>ctx.lineTo(...p));ctx.closePath()
+   ctx.lineJoin='round';ctx.lineWidth=7;ctx.strokeStyle=ctx.fillStyle=ink
+   ctx.stroke();ctx.fill()
+   if(!color)continue
+   // Draw a square sticker in its face's own coordinate system.
+   ctx.save()
+   ctx.transform(b[0]-a[0],b[1]-a[1],d[0]-a[0],d[1]-a[1],a[0],a[1])
+   const gap=.016*size
+   ctx.beginPath()
+   if(ctx.roundRect)ctx.roundRect(gap,gap,1-2*gap,1-2*gap,.085)
+   else ctx.rect(gap,gap,1-2*gap,1-2*gap)
+   ctx.fillStyle=color;ctx.fill()
+   ctx.globalAlpha=shade+(moving?0:.23*Math.min(1,(1-t)*8))
+   ctx.fillStyle=ink;ctx.fill()
+   ctx.restore()
  }
  if(t>.2)return
  // Draw the motion on the front strip, or the top rear edge for B.
