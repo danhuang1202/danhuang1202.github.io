@@ -2,6 +2,7 @@ const order='FRBLUD',letters='URFDLB',names='前右後左上下',colorNames='白
 const tips=['選一面朝自己，拍下來！','上一面在你的左邊。','上一面在你的左邊。','上一面在你的左邊。','第一面朝下。','第一面朝上。']
 let stickers,page,brush,photos
 function scan(n){
+ warmExamples=[]
  photos=Array(6).fill(null)
  stickers=Array.from({length:6},()=>Array(n*n).fill(''))
  if(!voiceChosen&&window.speechSynthesis){voice=true;soundIcon()}
@@ -83,12 +84,22 @@ function fillTile(i){
  let index=(letters.indexOf(c)+1)%6
  stickers[page][i]=letters[index]
  $('#paintHelp').innerText='再點一下換顏色，也可以選下方的顏色'
- }else stickers[page][i]=brush
+ }else{
+   const rgb=photos[page]?.rgb?.[i]
+   if(rgb&&isWarm(brush)&&isWarm(stickers[page][i])&&brush!==stickers[page][i]){
+     learnWarm(rgb,brush)
+     $('#paintHelp').innerText='已記住這個色調，接下來拍照會參考它'
+   }
+   stickers[page][i]=brush
+ }
  refresh()
 }
 function rotateGrid(){
  stickers[page]=turnImage(stickers[page])
- if(photos[page])photos[page].rotation++
+ if(photos[page]){
+   photos[page].rotation++
+   if(photos[page].rgb)photos[page].rgb=turnImage(photos[page].rgb)
+ }
  refresh()
 }
 function confirmFace(){
@@ -107,8 +118,8 @@ function classify(r,g,b){
  if(delta<max*.23||delta<13)return 'U'
  let h=(max===r?(g-b)/delta:max===g?2+(b-r)/delta:4+(r-g)/delta)*60
  if(h<0)h+=360
- // Red-orange stickers can measure 9–13 degrees under phone cameras.
- return h<7.5||h>=320?'R':h<41?'L':h<78?'D':h<178?'F':'B'
+ const boundary=r>=230&&b<r*.13?5.3:7.5
+ return h<boundary||h>=320?'R':h<41?'L':h<78?'D':h<178?'F':'B'
 }
 async function align(input){
  const file=input.files[0];input.value=''
@@ -117,44 +128,96 @@ async function align(input){
  try{img=await createImageBitmap(file,{imageOrientation:'from-image'})}
  catch{return popup('讀不到這張照片','<p>試試看 JPG 或 PNG，也可以直接點格子填色。</p>')}
  if(!input.isConnected){img.close();return}
- let x=0,y=0,drag,picked
+ let x=0,y=0,angle=0,drag,picked,rgb,overrides={}
  const thumb=document.createElement('canvas')
  thumb.width=thumb.height=192
- say('把每個圈圈，對準一格的中間。')
- popup('對準每一格',`<p>拖動和縮放照片，讓每個取色圈落在一格的中央。確認圓圈的顏色和照片一樣。</p><canvas id="crop" width="600" height="600"></canvas><div class="row">縮放<input aria-label="縮放照片" type="range" id="zoom" min="0.35" max="5" value="0.86" step=".01"></div>`,'使用這些顏色',()=>{
+ popup('確認顏色',`<p id="alignStatus"></p><canvas id="crop" width="600" height="600"></canvas>
+ <div class="row"><label for="zoom">縮放</label><input type="range" id="zoom" min="0.35" max="5" value="0.86" step=".005"></div>
+ <div class="row adjust"><button class="secondary" id="autoFit">${ic('scan-face')}自動對齊</button><button id="resetFit">重設</button></div>
+ <p class="muted">拖動照片可微調。點紅、橘色圈就能互換。</p>`,'使用這些顏色',()=>{
    stickers[page]=picked
-   photos[page]={url:thumb.toDataURL('image/jpeg',.8),rotation:0}
+   for(const i of Object.keys(overrides))learnWarm(rgb[i],picked[i])
+   photos[page]={url:thumb.toDataURL('image/jpeg',.8),rotation:0,rgb}
    refresh()
    if(duplicate()<0)say('看看顏色對不對。對了就按確認。')
  })
  dialog.addEventListener('close',()=>img.close(),{once:true})
  const cv=$('#crop'),ctx=cv.getContext('2d',{willReadFrequently:true})
+ const short=Math.min(img.width,img.height),unit=480/size
+ function fit(auto){
+   let box
+   if(auto){
+     const probe=document.createElement('canvas')
+     probe.width=probe.height=240
+     const c=probe.getContext('2d',{willReadFrequently:true})
+     // First use a centred square. Also try the entire portrait or landscape shot.
+     for(const side of [short,Math.max(img.width,img.height)]){
+       const scale=240/side
+       c.fillStyle='#ddd';c.fillRect(0,0,240,240)
+       c.drawImage(img,120-img.width*scale/2,120-img.height*scale/2,img.width*scale,img.height*scale)
+       const candidate=detectFace(c.getImageData(0,0,240,240).data,size)
+       if(!candidate.valid)continue
+       box=candidate
+       angle=-(box.angle||0)
+       $('#zoom').value=.8*240/box.width*short/side
+       const ratio=600*$('#zoom').value/short/scale
+       const dx=120-box.x-box.width/2,dy=120-box.y-box.width/2
+       x=ratio*(dx*Math.cos(angle)-dy*Math.sin(angle))
+       y=ratio*(dy*Math.cos(angle)+dx*Math.sin(angle))
+       break
+     }
+   }
+   if(!box){angle=x=y=0;$('#zoom').value=.86}
+   overrides={}
+   $('#alignStatus').innerText=box?'已找到方塊！看看每格的顏色對不對。':'讓每個圈圈對準一格的中間。'
+   say($('#alignStatus').innerText)
+   draw()
+ }
  function draw(){
- const s=600*$('#zoom').value/Math.min(img.width,img.height)
- ctx.fillStyle='#35334b';ctx.fillRect(0,0,600,600)
- ctx.drawImage(img,300-img.width*s/2+x,300-img.height*s/2+y,img.width*s,img.height*s)
- // Keep only the aligned face in memory, before painting any sampling marks.
- thumb.getContext('2d').drawImage(cv,60,60,480,480,0,0,192,192)
- picked=[]
- for(let j=0;j<size;j++)for(let i=0;i<size;i++){
- const a=60+480*(i+.5)/size,b=60+480*(j+.5)/size
- let data=ctx.getImageData(a-14,b-14,28,28).data
- let rgb=[0,1,2].map(k=>{
- let ch=[];for(;k<data.length;k+=4)ch.push(data[k])
- return ch.sort((a,b)=>a-b)[392]
- })
- const c=classify(...rgb)
- picked.push(c)
- ctx.strokeStyle='white';ctx.lineWidth=3;ctx.strokeRect(60+i*480/size,60+j*480/size,480/size,480/size)
- ctx.beginPath();ctx.arc(a,b,25,0,2*Math.PI);ctx.lineWidth=13;ctx.strokeStyle=ink;ctx.stroke()
- ctx.lineWidth=8;ctx.strokeStyle=palette[c];ctx.stroke()
+   const s=600*$('#zoom').value/short
+   ctx.fillStyle='#35334b';ctx.fillRect(0,0,600,600)
+   ctx.save();ctx.translate(300+x,300+y);ctx.rotate(angle)
+   ctx.drawImage(img,-img.width*s/2,-img.height*s/2,img.width*s,img.height*s)
+   ctx.restore()
+   thumb.getContext('2d').drawImage(cv,60,60,480,480,0,0,192,192)
+   const result=sampleGrid(ctx.getImageData(0,0,600,600).data,600,size,{x:60,y:60,width:480,valid:true})
+   rgb=result.rgb;picked=result.colors
+   for(let i=0;i<picked.length;i++){
+     if(overrides[i])picked[i]=overrides[i]
+     const a=60+unit*(i%size+.5),b=60+unit*(Math.floor(i/size)+.5)
+     ctx.strokeStyle='white';ctx.lineWidth=3;ctx.strokeRect(a-unit/2,b-unit/2,unit,unit)
+     ctx.beginPath();ctx.arc(a,b,33,0,2*Math.PI);ctx.lineWidth=12;ctx.strokeStyle=ink;ctx.stroke()
+     ctx.lineWidth=8;ctx.strokeStyle=palette[picked[i]];ctx.stroke()
+     if(isWarm(picked[i])){
+       ctx.fillStyle=palette[picked[i]];ctx.fill()
+       ctx.font='bold 32px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle'
+       ctx.fillStyle=ink;ctx.fillText(picked[i]==='L'?'橘':'紅',a,b)
+     }
+   }
  }
+ $('#autoFit').onclick=()=>fit(true)
+ $('#resetFit').onclick=()=>fit(false)
+ $('#zoom').oninput=()=>{overrides={};draw()}
+ cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);drag={id:e.pointerId,x:e.clientX,y:e.clientY,left:x,top:y}}
+ cv.onpointermove=e=>{
+   if(drag?.id!==e.pointerId||!cv.hasPointerCapture(e.pointerId))return
+   const dx=e.clientX-drag.x,dy=e.clientY-drag.y
+   if(!drag.moved&&Math.hypot(dx,dy)<5)return
+   drag.moved=true;overrides={}
+   x=drag.left+dx*600/cv.clientWidth;y=drag.top+dy*600/cv.clientHeight;draw()
  }
- $('#zoom').oninput=draw
- cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,x,y]}
- cv.onpointermove=e=>{if(!cv.hasPointerCapture(e.pointerId))return
- x=drag[2]+(e.clientX-drag[0])*600/cv.clientWidth;y=drag[3]+(e.clientY-drag[1])*600/cv.clientHeight;draw()}
- draw()
+ cv.onpointerup=e=>{
+   if(drag?.id!==e.pointerId||drag.moved)return
+   const rect=cv.getBoundingClientRect()
+   const u=((e.clientX-rect.left)*600/rect.width-60)/unit,v=((e.clientY-rect.top)*600/rect.height-60)/unit
+   if(u<0||v<0||u>=size||v>=size)return
+   const i=Math.floor(u)+size*Math.floor(v)
+   if(!isWarm(picked[i]))return
+   overrides[i]=picked[i]==='R'?'L':'R'
+   draw()
+   $('#alignStatus').innerText='已換成'+(picked[i]==='L'?'橘':'紅')+'色。確認後會記住這個色調。'
+ }
+ fit(true)
 }
 function review(error=''){
  page=-1
@@ -197,7 +260,11 @@ function suggestTurns(turns,ambiguous){
  say(message+'只轉圖片，手上的方塊不要動。')
  popup('試試這個方向',`<p>${message}只轉圖片，手上的方塊不要動。</p><div class="corrections">${changes.join('')}</div>`,'方向對了，套用',()=>{
    stickers=corrected
-   photos.forEach((p,i)=>{if(p)p.rotation+=turns[letters.indexOf(order[i])]})
+   photos.forEach((p,i)=>{if(p){
+     const k=turns[letters.indexOf(order[i])]
+     p.rotation+=k
+     for(let j=0;j<k&&p.rgb;j++)p.rgb=turnImage(p.rgb)
+   }})
    review()
  })
 }

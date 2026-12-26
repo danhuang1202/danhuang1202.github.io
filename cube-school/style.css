@@ -174,3 +174,10 @@ progress::-moz-progress-bar{background:var(--accent)}
  .livePanel .tag{font-size:14px;padding:6px 10px}.autoStart{padding:9px;font-size:16px}
  #liveMessage{font-size:15px}.livePanel .row button{font-size:15px;padding:10px}
 }
+.magnify{display:flex;justify-content:center;gap:10px}
+.magnify button{padding:4px 15px;font-size:16px;border:2px solid var(--ink);background:white}
+.magnify button[aria-pressed=true]{background:var(--ink);color:white}
+#alignStatus,.adjust+p{margin:10px 0;font-size:15px}
+.adjust{margin-top:10px}
+.adjust button{font-size:15px;padding:6px 12px}
+@media(max-width:700px){.livePanel .viewfinder{width:min(100%,37vh)}dialog:has(#crop){padding:16px}}

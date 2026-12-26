@@ -32,6 +32,7 @@ async function openLive(target=page,facing='environment',step=-1){
  <div class="viewfinder"><video muted autoplay playsinline aria-label="相機預覽"></video>
  <canvas width="360" height="360" id="sights"></canvas>
  <button id="flip" onclick="switchLive()" aria-label="切換鏡頭">${ic('refresh-cw')}</button></div>
+ <div class="magnify"><button type="button" onclick="zoomLive(1)" aria-pressed="true">1×</button><button type="button" onclick="zoomLive(1.5)" aria-pressed="false">1.5×</button><button type="button" onclick="zoomLive(2)" aria-pressed="false">2×</button></div>
  <div class="meter"><div></div></div><p id="liveMessage" role="status">正在開啟相機…</p>
  <div class="row"><button class="secondary" onclick="leaveLive()">回手動模式</button>
  <button class="primary" id="snap" disabled onclick="manualSnap()">${ic('camera')}手動拍</button></div>
@@ -39,20 +40,32 @@ async function openLive(target=page,facing='environment',step=-1){
  const video=$('.viewfinder video')
  const canvas=document.createElement('canvas')
  canvas.width=canvas.height=240
- const s=live={target,step,facing,video,ctx:canvas.getContext('2d',{willReadFrequently:true}),overlay:$('#sights').getContext('2d')}
+ const s=live={zoom:1,target,step,facing,video,ctx:canvas.getContext('2d',{willReadFrequently:true}),overlay:$('#sights').getContext('2d')}
  video.muted=true
  liveCue(s)
  try{
    const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:facing},width:{ideal:1280},height:{ideal:960}},audio:false})
    if(live!==s){stream.getTracks().forEach(t=>t.stop());return}
    s.stream=stream
-   stream.getVideoTracks()[0].onended=()=>liveError(s)
+   const track=stream.getVideoTracks()[0]
+   track.onended=()=>liveError(s)
+   if(track.getCapabilities?.().focusMode?.includes('continuous')){
+     track.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(()=>{})
+   }
    video.srcObject=stream
    await video.play()
    if(live!==s)return
    s.lastFrame=performance.now()
    s.timer=setInterval(()=>readLive(s),125)
  }catch(e){liveError(s,e)}
+}
+function zoomLive(z){
+ const s=live
+ s.zoom=z;s.stable=null;s.sample=null;s.started=performance.now()
+ $('#snap').disabled=true
+ s.video.style.transform='scale('+z+')'
+ document.querySelectorAll('.magnify button').forEach(b=>b.setAttribute('aria-pressed',parseFloat(b.innerText)===z))
+ liveStatus(s,'往後退，讓鏡頭看清楚整面')
 }
 function switchLive(){
  openLive(live.target,live.facing==='environment'?'user':'environment',live.step)
@@ -88,10 +101,12 @@ function manualSnap(){
  edit(s.target)
 }
 function saveLive(s){
- const {x,y,width,colors}=s.sample,thumb=document.createElement('canvas')
+ const {x,y,width,colors,angle=0,rgb}=s.sample,thumb=document.createElement('canvas')
  thumb.width=thumb.height=192
- thumb.getContext('2d').drawImage(s.ctx.canvas,x,y,width,width,0,0,192,192)
- photos[s.target]={url:thumb.toDataURL('image/jpeg',.84),rotation:0}
+ const context=thumb.getContext('2d')
+ context.translate(96,96);context.rotate(-angle);context.scale(192/width,192/width)
+ context.drawImage(s.ctx.canvas,-x-width/2,-y-width/2)
+ photos[s.target]={url:thumb.toDataURL('image/jpeg',.84),rotation:0,rgb}
  stickers[s.target]=colors
 }
 function advanceLive(s){
@@ -109,7 +124,7 @@ function advanceLive(s){
 }
 function readLive(s){
  if(live!==s)return
- const v=s.video,w=v.videoWidth,h=v.videoHeight,d=Math.min(w,h)
+ const v=s.video,w=v.videoWidth,h=v.videoHeight,d=Math.min(w,h)/s.zoom
  if(dialog.open){s.stable=null;s.lastFrame=performance.now();return}
  if(v.readyState<2||!d||v.currentTime===s.lastTime){
    if(performance.now()-s.lastFrame>450){s.stable=null;$('#snap').disabled=true}
@@ -134,7 +149,7 @@ function readLive(s){
  const ready=sample.valid&&!returning&&!duplicate&&!waiting
  drawSights(s.overlay,sample,ready)
  if(waiting)return liveStatus(s,s.step===-1?'對準框框，拿穩方塊':'跟著動畫轉整顆')
- if(!sample.valid)return liveStatus(s,sample.dark?'太暗了，移到亮一點的地方':'正對方塊，讓格線對齊白框')
+ if(!sample.valid)return liveStatus(s,sample.dark?'太暗了，移到亮一點的地方':'退遠一點拍清楚，太小可按 2×')
  if(returning)return liveStatus(s,'請對照第一面，確認上下方向')
  if(duplicate)return liveStatus(s,size===3?'中心色拍過了，換下一面喔':'圖案拍過了，若一樣可按手動拍')
  const a=s.stable
@@ -151,6 +166,7 @@ function drawSights(ctx,s,ready){
  const {x,y,width,colors}=s
  ctx.clearRect(0,0,360,360)
  ctx.save();ctx.scale(1.5,1.5)
+ ctx.translate(x+width/2,y+width/2);ctx.rotate(s.angle||0);ctx.translate(-x-width/2,-y-width/2)
  ctx.strokeStyle=ready?'#49ffab':'white';ctx.shadowColor='#19152a';ctx.shadowBlur=4
  ctx.lineWidth=2;ctx.strokeRect(x,y,width,width)
  const unit=width/size
@@ -170,6 +186,8 @@ function drawSights(ctx,s,ready){
 // Search around the alignment guide. Score internal seams in both directions,
 // and prefer squares whose outer edges also line up with the image.
 function detectFace(data,n){
+ const fitted=stickerGrid(data,n)
+ if(fitted)return sampleGrid(data,240,n,fitted)
  function offset(x,y){return 4*(Math.round(y)*240+Math.round(x))}
  function distance(i,j){
    return Math.max(Math.abs(data[i]-data[j]),Math.abs(data[i+1]-data[j+1]),Math.abs(data[i+2]-data[j+2]))
@@ -208,21 +226,5 @@ function detectFace(data,n){
    }
  }
  if(!box.valid)Object.assign(box,{x:24,y:24,width:192})
- const unit=box.width/n,colors=[]
- let dark=0
- for(let i=0;i<n*n;i++){
-   const cx=box.x+(i%n+.5)*unit,cy=box.y+(Math.floor(i/n)+.5)*unit
-   const samples=[[],[],[]],votes=[]
-   for(let dx=-2;dx<=2;dx++)for(let dy=-2;dy<=2;dy++){
-     const k=offset(cx+dx*unit*.095,cy+dy*unit*.095)
-     for(let c=0;c<3;c++)samples[c].push(data[k+c])
-     votes.push(classify(data[k],data[k+1],data[k+2]))
-   }
-   const rgb=samples.map(channel=>channel.sort((a,b)=>a-b)[12])
-   const color=classify(...rgb)
-   colors.push(color)
-   if(Math.max(...rgb)<(color==='U'?100:64)){dark++;box.valid=false}
-   if(votes.filter(v=>v===color).length<18)box.valid=false
- }
- return {...box,colors,dark:dark>n*n/2}
+ return sampleGrid(data,240,n,box)
 }
