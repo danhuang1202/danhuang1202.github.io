@@ -30,7 +30,10 @@ async function openLive(target=page,facing='environment',step=-1){
  <div class="liveCue"><div id="liveRef"></div><div class="spoken"></div>
  <canvas id="turnCube" width="560" height="510"></canvas></div>
  <div class="viewfinder"><video muted autoplay playsinline aria-label="相機預覽"></video>
- <canvas width="360" height="360" id="sights"></canvas>
+ <svg id="sights" viewBox="0 0 100 100" aria-hidden="true" fill="none" stroke="white">
+   <rect x="13" y="13" width="74" height="74" rx="4" stroke-width=".5" opacity=".7"/>
+   <path d="M23 13H17Q13 13 13 17V23 M77 13H83Q87 13 87 17V23 M13 77V83Q13 87 17 87H23 M87 77V83Q87 87 83 87H77" stroke-width="1.5" stroke-linecap="round"/>
+ </svg>
  <button id="flip" onclick="switchLive()" aria-label="切換鏡頭">${ic('refresh-cw')}</button></div>
  <div class="magnify"><button type="button" onclick="zoomLive(1)" aria-pressed="true">1×</button><button type="button" onclick="zoomLive(1.5)" aria-pressed="false">1.5×</button><button type="button" onclick="zoomLive(2)" aria-pressed="false">2×</button></div>
  <div class="meter"><div></div></div><p id="liveMessage" role="status">正在開啟相機…</p>
@@ -40,7 +43,7 @@ async function openLive(target=page,facing='environment',step=-1){
  const video=$('.viewfinder video')
  const canvas=document.createElement('canvas')
  canvas.width=canvas.height=240
- const s=live={zoom:1,target,step,facing,video,ctx:canvas.getContext('2d',{willReadFrequently:true}),overlay:$('#sights').getContext('2d')}
+ const s=live={zoom:1,target,step,facing,video,ctx:canvas.getContext('2d',{willReadFrequently:true})}
  video.muted=true
  liveCue(s)
  try{
@@ -49,9 +52,6 @@ async function openLive(target=page,facing='environment',step=-1){
    s.stream=stream
    const track=stream.getVideoTracks()[0]
    track.onended=()=>liveError(s)
-   if(track.getCapabilities?.().focusMode?.includes('continuous')){
-     track.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(()=>{})
-   }
    video.srcObject=stream
    await video.play()
    if(live!==s)return
@@ -74,7 +74,8 @@ function liveCue(s){
  const move=turnPaths[s.target][s.step]
  s.returning=move?.[1]===0
  s.started=performance.now()
- s.stable=null;s.lastTime=-1
+ s.stable=null;s.sample=null;s.lastTime=-1
+ $('#snap').disabled=true
  $('#liveCount').innerText='已拍 '+stickers.filter(a=>!a.includes('')).length+' / 6'
  $('#lost').disabled=!s.target
  $('#snap').innerHTML=s.returning?'已對回第一面':ic('camera')+'手動拍'
@@ -86,12 +87,19 @@ function liveCue(s){
  $('#turnCube').style.visibility=move?'visible':'hidden'
  if(move)animateTurn(move[0],move[2])
  else say(title+'。'+detail+'對準框框，拿穩就會自動拍。')
- liveStatus(s,'把方塊放進框框裡')
+ liveStatus(s,move?'跟著動畫轉整顆':'把方塊放進白框裡')
 }
-function liveStatus(s,msg,progress=0){
+function liveStatus(s,msg){
+ s.pending=null
  if(s.message!==msg){$('#liveMessage').innerText=msg;s.message=msg}
- $('.meter div').style.width=Math.round(progress*100)+'%'
- if(!progress)s.stable=null
+ $('.meter div').style.width='0%'
+}
+// Ignore brief changes in the detector's advice, but stop capture immediately.
+function liveHint(s,msg,now){
+ $('.meter div').style.width='0%'
+ if(s.message===msg){s.pending=null;return}
+ if(s.pending!==msg){s.pending=msg;s.pendingSince=now}
+ else if(now-s.pendingSince>=350)liveStatus(s,msg)
 }
 function manualSnap(){
  const s=live
@@ -146,41 +154,25 @@ function readLive(s){
  const returning=s.returning&&key!==stickers[0].join('')
  const duplicate=!s.returning&&match>=0
  const waiting=now-s.started<(s.step===-1?400:2300)
- const ready=sample.valid&&!returning&&!duplicate&&!waiting
- drawSights(s.overlay,sample,ready)
- if(waiting)return liveStatus(s,s.step===-1?'對準框框，拿穩方塊':'跟著動畫轉整顆')
- if(!sample.valid)return liveStatus(s,sample.dark?'太暗了，移到亮一點的地方':'退遠一點拍清楚，太小可按 2×')
- if(returning)return liveStatus(s,'請對照第一面，確認上下方向')
- if(duplicate)return liveStatus(s,size===3?'中心色拍過了，換下一面喔':'圖案拍過了，若一樣可按手動拍')
+ if(waiting)return
+ if(!sample.valid||returning||duplicate){
+   s.stable=null
+   if(!sample.valid)return liveHint(s,sample.dark?'太暗了，移到亮一點的地方':'四個角都放進白框，太小可按 2×',now)
+   if(returning)return liveHint(s,'請對照第一面，確認上下方向',now)
+   return liveHint(s,size===3?'中心色拍過了，換下一面喔':'圖案拍過了，若一樣可按手動拍',now)
+ }
  const a=s.stable
  if(!a||a.key!==key||Math.abs(a.x-sample.x)>9||Math.abs(a.y-sample.y)>9||Math.abs(a.width-sample.width)>15||now-a.last>450){
    s.stable={key,x:sample.x,y:sample.y,width:sample.width,start:now,last:now}
-   return liveStatus(s,'對準了！拿穩一下',.01)
+   return liveHint(s,'拿穩方塊，先不要動',now)
  }
  a.last=now
- const progress=(now-a.start)/1150
- if(progress>=1)return advanceLive(s)
- liveStatus(s,'對準了！拿穩一下',progress)
-}
-function drawSights(ctx,s,ready){
- const {x,y,width,colors}=s
- ctx.clearRect(0,0,360,360)
- ctx.save();ctx.scale(1.5,1.5)
- ctx.translate(x+width/2,y+width/2);ctx.rotate(s.angle||0);ctx.translate(-x-width/2,-y-width/2)
- ctx.strokeStyle=ready?'#49ffab':'white';ctx.shadowColor='#19152a';ctx.shadowBlur=4
- ctx.lineWidth=2;ctx.strokeRect(x,y,width,width)
- const unit=width/size
- ctx.lineWidth=1
- for(let i=1;i<size;i++){
-   ctx.beginPath();ctx.moveTo(x+unit*i,y);ctx.lineTo(x+unit*i,y+width)
-   ctx.moveTo(x,y+unit*i);ctx.lineTo(x+width,y+unit*i);ctx.stroke()
- }
- colors.forEach((c,i)=>{
-   ctx.beginPath();ctx.arc(x+(i%size+.5)*unit,y+(Math.floor(i/size)+.5)*unit,8,0,Math.PI*2)
-   ctx.lineWidth=4;ctx.strokeStyle=ink;ctx.stroke()
-   ctx.lineWidth=2.5;ctx.strokeStyle=palette[c];ctx.stroke()
- })
- ctx.restore()
+ const elapsed=now-a.start
+ if(elapsed>=1150)return advanceLive(s)
+ if(elapsed<300)return liveHint(s,'拿穩方塊，先不要動',now)
+ s.pending=null
+ if(s.message!=='對準了！拿穩一下')liveStatus(s,'對準了！拿穩一下')
+ $('.meter div').style.width=Math.round((elapsed-300)/850*100)+'%'
 }
 
 // Search around the alignment guide. Score internal seams in both directions,
