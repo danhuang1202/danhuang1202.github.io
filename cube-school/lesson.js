@@ -126,9 +126,9 @@ const frames=[
  [[0,0,1],[1,0,0],[0,1,0]],[[0,1,0],[1,0,0],[0,0,-1]],
  [[-1,0,0],[0,0,1],[0,1,0]],[[0,0,-1],[-1,0,0],[0,1,0]]
 ]
-function drawCube(state,m,t){
- const ctx=$('#cube').getContext('2d'),f=m[0],idx=letters.indexOf(f),normal=frames[idx][0]
- const axis=normal.findIndex(v=>v!==0),sign=normal[axis],direction=m.length===1?sign:-sign
+function drawCube(state,m,t,hideArrow=false,focusCorner=false){
+ const ctx=$('#cube').getContext('2d'),f=m?.[0]||'R',idx=letters.indexOf(f),normal=frames[idx][0]
+ const axis=normal.findIndex(v=>v!==0),sign=normal[axis],direction=!m?0:m.length===1?sign:-sign
  // In an isometric view all three axes have equal projected lengths.
  // Mirror the view for left and bottom turns without changing the tilt.
  const yaw=(f==='L'?1:-1)*Math.PI/4
@@ -149,7 +149,8 @@ function drawCube(state,m,t){
  let color=outer?palette[visibleFace(state,letters[j])[row*size+col]]:null
  let points=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>transform(center.map((c,k)=>c+r*(n[k]+a*u[k]+b*v[k])),moving))
  // A soft light over the front face helps distinguish the side and bottom.
- const shade=.13*Math.max(0,facing[0]*-Math.sign(yaw)+.75*facing[1])
+ const dimCorner=focusCorner&&(x!==size-1||y!==0||z!==size-1)
+ const shade=dimCorner ? .5 : .13*Math.max(0,facing[0]*-Math.sign(yaw)+.75*facing[1])
  shapes.push({points:points.map(project),color,moving,shade,depth:transform(center,moving)[2]})
  })
  }
@@ -174,7 +175,7 @@ function drawCube(state,m,t){
    ctx.fillStyle=ink;ctx.fill()
    ctx.restore()
  }
- if(t>.2)return
+ if(t>.2||hideArrow||!m)return
  // Draw the motion on the front strip, or the top rear edge for B.
  let pos=sign*(1-r),path=[]
  for(let i=0;i<=24;i++){

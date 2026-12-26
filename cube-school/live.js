@@ -82,7 +82,7 @@ function liveCue(s){
  const ref=s.returning?0:move?move[0]:s.target===0?-1:s.target<4?s.target-1:0
  $('#liveRef').innerHTML=ref<0?ic('scan-face'):`<div class="reference">${refFace(ref)}<small>${s.returning?'第一面':move?'上一面':'參考面'}</small></div>`
  const title=move?'整顆'+turnWords[move[2]][0]+'一次':'拍第 '+(s.target+1)+' 面'
- const detail=s.returning?'找回第一面，圖案要一樣。':move?turnWords[move[2]][1]:tips[s.target]
+ const detail=s.returning?'找回第一面，圖案要一樣。':move?turnWords[move[2]][1]:checking&&!s.target?holdText():tips[s.target]
  $('.liveCue .spoken').innerHTML=`<h2>${title}</h2><p>${detail}</p>`
  $('#turnCube').style.visibility=move?'visible':'hidden'
  if(move)animateTurn(move[0],move[2])

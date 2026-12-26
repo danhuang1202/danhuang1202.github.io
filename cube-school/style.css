@@ -182,3 +182,85 @@ progress::-moz-progress-bar{background:var(--accent)}
 .adjust{margin-top:10px}
 .adjust button{font-size:15px;padding:6px 12px}
 @media(max-width:700px){.livePanel .viewfinder{width:min(100%,37vh)}dialog:has(#crop){padding:16px}}
+
+/* Personal learning paths */
+.intro{margin:clamp(18px,4vh,46px) 0 18px}
+.learnerBar,.pupils,.homeActions,.recordLink,.chapter,.summary,.targets,.choices,.rating,#miniFaces{display:flex;align-items:center;justify-content:center}
+.learnerBar{gap:28px;margin:0 auto 24px}
+.pupils{background:#fff;border:2px solid var(--ink);padding:3px;border-radius:40px}
+.pupils button,.recordLink{font-size:16px;padding:7px 16px;gap:6px;border-radius:30px}
+.pupils button[aria-pressed=true]{background:var(--ink);color:white}
+.recordLink{background:#fff1c9;border:2px solid var(--ink);box-shadow:0 3px var(--ink)}
+.recordLink svg,.summary svg,.result>.lucide{fill:#ffd449}
+.card .mascot{height:clamp(175px,24vh,240px)}
+.learn{display:flex;width:100%;background:var(--accent);color:#fff;border:var(--line);box-shadow:0 4px var(--ink);font-size:21px;border-radius:17px;padding:11px;grid-area:auto}
+.homeActions{gap:10px;margin-top:15px}
+.homeActions button,.card .homeActions .primary{border:2px solid var(--ink);border-radius:16px;background:#fff;box-shadow:0 3px var(--ink);font-size:16px;color:var(--ink);margin:0;letter-spacing:0;width:50%;padding:9px 4px;gap:6px}
+.academy{max-width:590px;gap:15px}
+.chapters{display:grid;gap:10px}
+.chapter{padding:12px 15px;gap:14px;text-align:left;border:2px solid #e7e5ef;width:100%;border-radius:17px}
+.chapter:hover,.chapter.recommended{background:var(--tint);border-color:var(--ink)}
+.chapter>span:nth-child(2){flex:1}
+.chapter small{display:block;color:var(--dim);font-size:14px}
+.num{display:grid;place-items:center;width:38px;height:38px;background:var(--tint);color:var(--dim);border-radius:50%;font-size:19px}
+.recommended .num{background:var(--ink);color:white}
+.rating{gap:3px;color:#c8c6d5}
+.rating svg{display:block;width:1.1em;height:1.1em}
+.rating .gold svg{fill:#ffd447;color:var(--ink)}
+.summary,.targets,.coachNote{border-radius:18px;background:var(--tint);padding:18px;gap:22px}
+.summary>svg,.result>.lucide{width:64px;height:64px;margin:0 auto}
+.summary>svg{margin:0}
+.result .rating{font-size:32px}
+.targets .tiles{width:108px;padding:5px;margin-bottom:6px}
+.targets .mascot{height:142px;margin:0}
+.coachNote{padding:14px;text-align:left;font-size:16px;line-height:1.7}
+.overview .row button{flex:1}
+.academy .stage{padding:2px 6px 13px}
+.academy #cube{width:min(100%,32vh,330px);margin:auto}
+.desk #cube{width:min(100%,28vh,310px)}
+.desk .stage{padding:0}
+.desk{gap:10px}
+.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.keys button{font-size:17px;border-radius:13px;padding:9px 2px}
+.keys button:nth-child(4n+1),.keys button:nth-child(4n+2){background:var(--tint)}
+#miniFaces{gap:9px;font-size:14px}
+#miniFaces .tiles{width:min(11vw,58px);padding:2px;margin-bottom:2px}
+.choices{flex-wrap:wrap;gap:10px;padding:4px}
+.choices button{flex:1;min-width:26%;font-size:19px}
+.formula{font-size:16px;color:var(--dim);font-weight:800;word-break:keep-all}
+#response:empty{display:none}
+#response{font-size:16px}
+@media(max-width:700px){
+ .intro{margin:21px auto 15px}
+ .intro p{margin-top:11px}
+ .learnerBar{gap:12px;margin-bottom:18px}
+ .pupils button,.recordLink{font-size:14px;padding:7px 10px;gap:4px}
+ .card .mascot{height:auto}
+ .card .learn{grid-area:4/1/5/3;margin-top:12px;font-size:18px;padding:8px}
+ .homeActions{grid-area:5/1/6/3;margin-top:12px;gap:8px}
+ .homeActions button,.card .homeActions .primary{font-size:15px;padding:8px 1px;gap:4px}
+ .academy{gap:12px}
+ .chapter{padding:10px;gap:8px;font-size:16px}
+ .chapter small{font-size:12px}
+ .num{width:30px;height:30px;font-size:16px}
+ .chapter .rating{font-size:14px}
+ .badges{gap:10px;flex-wrap:wrap}
+ .academy .primary,.academy .secondary{padding:10px 7px;font-size:16px;gap:5px}
+ .academy .stage button{padding:6px 10px;font-size:14px}
+ .coachNote{font-size:15px;padding:12px}
+ .desk{gap:9px;padding-top:9px}
+ .desk .keys button{padding:8px 0}
+ #miniFaces{gap:6px}
+ .academy .tag{padding:5px 10px;font-size:14px}
+ .targets .tiles{width:min(27vw,108px)}
+ .summary h2{font-size:21px}
+}
+@media(max-width:360px){
+ .learnerBar{gap:6px}
+ .pupils button,.recordLink{padding:6px}
+ .chapter>svg{display:none}
+}
+.desk .keys .suggested{background:#ffde63;outline:3px solid #d78500;outline-offset:1px}
+.formula{display:flex;justify-content:center;flex-wrap:wrap;gap:3px}
+.formula span{padding:3px 6px;border-radius:8px}
+.formula [aria-current]{background:var(--ink);color:white}

@@ -1,7 +1,8 @@
 const order='FRBLUD',letters='URFDLB',names='前右後左上下',colorNames='白紅綠黃橘藍'
 const tips=['選一面朝自己，拍下來！','上一面在你的左邊。','上一面在你的左邊。','上一面在你的左邊。','第一面朝下。','第一面朝上。']
 let stickers,page,brush,photos
-function scan(n){
+function scan(n,forCheck=false){
+ if(!forCheck)checking=false
  warmExamples=[]
  photos=Array(6).fill(null)
  stickers=Array.from({length:6},()=>Array(n*n).fill(''))
@@ -20,10 +21,11 @@ function strip(){
 function edit(i){
  page=i;brush=''
  const anchor=i<4?i-1:0
- screen(size,'拍下六個面',`<div class="panel stack scanPanel"><div id="strip">${strip()}</div>
+ const single=checking==='single'
+ screen(size,single?'檢查這一面':checking?'闖關驗收':'拍下六個面',`<div class="panel stack scanPanel"><div id="strip" ${single?'hidden':''}>${strip()}</div>
  <div class="pickHint">
  ${i?'<div class="reference">'+refFace(anchor)+'<small>'+(i<4?'上一面':'第一面')+'</small></div>':''}
- <div><h2>第 ${i+1} 面・${names[i]}面</h2><p class="spoken">${tips[i]}${i?'拍正面。':''}</p>
+ <div><h2> ${single?chapter(attempt.id)[0]:'第 '+(i+1)+' 面・'+names[i]+'面'}</h2><p class="spoken">${checking&&!i?holdText():tips[i]}${i?'拍正面。':''}</p>
  ${i?`<button class="rescue" onclick="rescue(${i})">${ic('circle-question-mark')}我忘記方向了</button>`:'<button class="rescue" onclick="hearTip()">'+ic('volume-2')+'聽語音提示</button>'}</div></div>
  <button class="autoStart" onclick="openLive()">${ic("scan-face")}自動拍六面 ${ic("chevron-right")}</button>
  <div class="scan">
@@ -39,9 +41,10 @@ function edit(i){
  <div class="colors">${[...letters].map((c,j)=>`<button style="background:${palette[c]}" aria-pressed="false" onclick="choose(this,'${c}')">${colorNames[j]}</button>`).join('')}</div></div>
  <div class="bad" role="alert" id="warning"></div>
  <div class="row"><button class="secondary" onclick="rotateGrid()">${ic('rotate-cw')}轉圖片</button><button id="confirm" class="primary" onclick="confirmFace()"></button></div>
- </div>`,i?'edit('+(i-1)+')':'home()')
+ </div>`,i?'edit('+(i-1)+')':checking?'overview()':'home()')
+ if(single)$('.autoStart').remove()
  $('#take').onchange=$('#pick').onchange=e=>align(e.target)
- refresh();say('第'+(i+1)+'面。'+$('.spoken').innerText)
+ refresh();say((single?'':'第'+(i+1)+'面。')+$('.spoken').innerText)
 }
 function hearTip(){
  if(!voice)toggleVoice()
@@ -71,7 +74,7 @@ function refresh(){
  if(warning&&warning!==$('#warning').innerText)say(warning)
  $('#warning').innerText=warning
  $('#confirm').disabled=stickers[page].includes('')||(size===3&&match>=0)
- $('#confirm').innerHTML=(page===5?'確認，轉回去':stickers.every(a=>!a.includes(''))?'檢查六面':'確認，下一面')+ic('arrow-right')
+ $('#confirm').innerHTML=(checking==='single'?'檢查答案':page===5?'確認，轉回去':stickers.every(a=>!a.includes(''))?'檢查六面':'確認，下一面')+ic('arrow-right')
 }
 function choose(b,c){
  brush=c
@@ -103,6 +106,7 @@ function rotateGrid(){
  refresh()
 }
 function confirmFace(){
+ if(checking==='single')return quickCheck()
  if(duplicate()>=0&&size===2)return popup('再檢查一下','<p>這個圖案之前看過了。兩面也可能剛好一樣，確認已經轉過再繼續。</p>','我有轉過',nextFace)
  nextFace()
 }
@@ -230,20 +234,21 @@ function review(error=''){
  <p class="bad" role="alert">${error}</p>
  <button class="rescue" onclick="rescue(6)">${ic('circle-question-mark')}我忘記方向了</button>
  <div class="row"><button class="secondary" onclick="edit(0)">重新檢查</button>
- <button class="primary" ${error?'disabled':''} onclick="solvePhotos()">開始解題 ${ic('arrow-right')}</button></div></div>`,'edit(5)')
- say(error||'檢查六面。顏色對了，就按開始解題。')
+ <button class="primary" ${error?'disabled':''} onclick="solvePhotos()">${checking?'檢查這一關':'開始解題'} ${ic('arrow-right')}</button></div></div>`,'edit(5)')
+ say(error||(checking?'檢查六面，顏色對了就按檢查這一關。':'檢查六面。顏色對了，就按開始解題。'))
 }
 function solvePhotos(){
  const data=[...letters].flatMap(c=>stickers[order.indexOf(c)])
- screen(size,'正在解題',`<div class="panel stack">${mascot(size)}<h2>正在找轉法，等我一下！</h2><p>把第一面朝向自己，拿回一開始的方向。</p></div>`,'review()')
+ screen(size,checking?'闖關驗收':'正在解題',`<div class="panel stack">${mascot(size)}<h2>${checking?'正在檢查顏色…':'正在找轉法，等我一下！'}</h2><p>把第一面朝向自己，拿回一開始的方向。</p></div>`,'review()')
  try{worker=new Worker('solver.js')}catch{return review('無法啟動解題，請從網站網址開啟。')}
  worker.onerror=()=>review('計算中斷，請重新檢查後再試。')
  worker.onmessage=({data:r})=>{
  if(r.turns)return suggestTurns(r.turns,r.ambiguous)
  if(r.error)return review('這六面拼不起來。請檢查紅色和橘色，還有上、下面的拍攝方向。')
+ if(checking)return gradePhotos(r.start,r.map)
  lesson(r.start,r.map,r.moves,null)
  }
- worker.postMessage({n:size,data})
+ worker.postMessage({n:size,data,checkOnly:!!checking})
 }
 
 function suggestTurns(turns,ambiguous){

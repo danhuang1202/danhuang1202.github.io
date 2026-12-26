@@ -121,10 +121,12 @@ function recoverOrientation(data,n){
  for(let changes=1;changes<=6&&!turns;changes++)visit(0,changes)
  return turns?{turns,ambiguous}:{error:true}
 }
-self.onmessage=({data:{data,n}})=>{
+self.onmessage=({data:{data,n,checkOnly}})=>{
  const parsed=parse(data,n)
  if(!parsed)return postMessage(recoverOrientation(data,n))
- const {cube,map}=parsed,start=cube.asString(),moves=solveCube(cube,n)
+ const {cube,map}=parsed,start=cube.asString()
+ if(checkOnly)return postMessage({start,map})
+ const moves=solveCube(cube,n)
  const end=Cube.fromString(start).move(moves.join(' ')).asString()
  if([...end].some((x,i)=>x!==solved[i]&&(n===3||corners.includes(i%9))))throw Error('Verification failed')
  postMessage({start,map,moves})
